@@ -2,14 +2,22 @@ class_name ShockwaveEffect
 extends Node2D
 ## Expanding neon shockwave ring and particle burst for Perfect Beat Dash.
 
+signal hit_triggered()
+
 const RING_SEGMENTS: int = 48
 const START_RADIUS: float = 18.0
-const END_RADIUS: float = 230.0
 const DURATION: float = 0.42
+const ENEMY_GROUP: StringName = &"enemies"
+
+var end_radius: float = 230.0
+var damage: float = 20.0
+var knockback_force: float = 520.0
 
 var _outer_ring: Line2D
 var _inner_ring: Line2D
 var _radius: float = START_RADIUS
+var _hit_enemy_ids: Dictionary = {}
+var _has_triggered_hit: bool = false
 
 
 func _ready() -> void:
@@ -90,7 +98,7 @@ func _build_particles() -> void:
 func _animate_shockwave() -> void:
 	var tween: Tween = create_tween()
 	tween.set_parallel(true)
-	tween.tween_method(_set_ring_radius, START_RADIUS, END_RADIUS, DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	tween.tween_method(_set_ring_radius, START_RADIUS, end_radius, DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_outer_ring, "width", 1.0, DURATION).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
 	tween.tween_property(_outer_ring, "modulate:a", 0.0, DURATION).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	tween.tween_property(_inner_ring, "modulate:a", 0.0, DURATION * 0.85).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
@@ -102,6 +110,27 @@ func _animate_shockwave() -> void:
 func _set_ring_radius(new_radius: float) -> void:
 	_radius = new_radius
 	_update_ring_points(_radius)
+	_apply_shockwave_damage(_radius)
+
+
+func _apply_shockwave_damage(current_radius: float) -> void:
+	if not is_inside_tree():
+		return
+	for node: Node in get_tree().get_nodes_in_group(ENEMY_GROUP):
+		var enemy: Enemy = node as Enemy
+		if enemy == null or not is_instance_valid(enemy):
+			continue
+		var enemy_id: int = enemy.get_instance_id()
+		if _hit_enemy_ids.has(enemy_id):
+			continue
+		var to_enemy: Vector2 = enemy.global_position - global_position
+		if to_enemy.length() <= current_radius:
+			_hit_enemy_ids[enemy_id] = true
+			var push_dir: Vector2 = to_enemy.normalized() if to_enemy.length_squared() > 0.01 else Vector2.RIGHT
+			enemy.take_damage(damage, push_dir * knockback_force)
+			if not _has_triggered_hit:
+				_has_triggered_hit = true
+				hit_triggered.emit()
 
 
 func _update_ring_points(radius: float) -> void:

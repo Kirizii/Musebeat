@@ -1,18 +1,22 @@
 class_name PlayerVisuals
 extends Node2D
-## Multi-layered procedural neon visuals, trail, and rhythm cue aura for Player.
+## Multi-layered procedural neon visuals, trail, and dual-ring rhythm cue for Player.
 
 const RING_RADIUS: float = 23.0
 const RING_ROTATION_SPEED: float = 1.9
 const TRAIL_MAX_POINTS: int = 22
-const AURA_SEGMENTS: int = 40
+const AURA_SEGMENTS: int = 44
+const TARGET_AURA_RADIUS: float = 28.0
+const OUTER_AURA_RADIUS: float = 62.0
 
 const BASE_CORE_COLOR: Color = Color(0.35, 1.65, 2.2, 1.0)
-const PERFECT_CORE_COLOR: Color = Color(2.2, 1.6, 0.45, 1.0)
+const PERFECT_CORE_COLOR: Color = Color(2.2, 1.65, 0.45, 1.0)
+const MUTED_CORE_COLOR: Color = Color(0.38, 0.46, 0.58, 0.85)
 
 var _core_pivot: Node2D
 var _outer_body: Polygon2D
 var _outer_ring: Node2D
+var _target_ring: Line2D
 var _rhythm_aura: Line2D
 var _trail: Line2D
 var _ring_scale: float = 1.0
@@ -23,15 +27,27 @@ func _ready() -> void:
 	EventBus.beat_hit.connect(_on_beat_hit)
 
 
-## Updates aim rotation, ring spin, neon trail, and beat-timing aura.
-func update_visuals(delta: float, aim_angle: float, is_perfect_dashing: bool, on_beat_window: bool) -> void:
+## Updates aim rotation, ring spin, dash feedback, trail, and beat-timing rings.
+func update_visuals(
+	delta: float,
+	aim_angle: float,
+	is_dashing: bool,
+	is_perfect_dashing: bool,
+	on_beat_window: bool
+) -> void:
 	_core_pivot.rotation = lerp_angle(_core_pivot.rotation, aim_angle, minf(1.0, delta * 24.0))
 	_outer_ring.rotation += RING_ROTATION_SPEED * delta
 	_ring_scale = lerpf(_ring_scale, 1.0, minf(1.0, delta * 12.0))
 	_outer_ring.scale = Vector2.ONE * _ring_scale
 
-	var target_color: Color = PERFECT_CORE_COLOR if is_perfect_dashing else BASE_CORE_COLOR
-	_outer_body.color = _outer_body.color.lerp(target_color, minf(1.0, delta * 14.0))
+	var target_color: Color = BASE_CORE_COLOR
+	var target_trail_mod: Color = Color.WHITE
+	if is_dashing:
+		target_color = PERFECT_CORE_COLOR if is_perfect_dashing else MUTED_CORE_COLOR
+		target_trail_mod = Color(1.25, 1.35, 1.0, 1.0) if is_perfect_dashing else Color(0.45, 0.52, 0.62, 0.4)
+
+	_outer_body.color = _outer_body.color.lerp(target_color, minf(1.0, delta * 16.0))
+	_trail.modulate = _trail.modulate.lerp(target_trail_mod, minf(1.0, delta * 16.0))
 
 	_trail.add_point(global_position)
 	while _trail.get_point_count() > TRAIL_MAX_POINTS:
@@ -58,17 +74,16 @@ func _build_visuals() -> void:
 	add_child(_trail)
 
 	var glow: Sprite2D = Sprite2D.new()
-	glow.texture = _create_radial_glow(96)
+	glow.texture = VfxUtils.create_radial_glow(96, 0.9)
 	glow.modulate = Color(0.2, 0.95, 1.4, 0.55)
 	glow.material = add_mat
 	add_child(glow)
 
-	_rhythm_aura = Line2D.new()
-	_rhythm_aura.closed = true
-	_rhythm_aura.width = 2.0
-	_rhythm_aura.material = add_mat
+	_target_ring = _create_circle_ring(1.5, Color(0.25, 0.9, 1.3, 0.28), add_mat, TARGET_AURA_RADIUS)
+	add_child(_target_ring)
+
+	_rhythm_aura = _create_circle_ring(2.0, Color(0.3, 1.2, 1.6, 0.55), add_mat, OUTER_AURA_RADIUS)
 	add_child(_rhythm_aura)
-	_update_aura_geometry(36.0)
 
 	_outer_ring = _create_outer_ring(add_mat)
 	add_child(_outer_ring)
@@ -89,6 +104,16 @@ func _build_visuals() -> void:
 	])
 	inner_core.color = Color(1.9, 2.2, 2.5, 1.0)
 	_core_pivot.add_child(inner_core)
+
+
+func _create_circle_ring(line_w: float, col: Color, mat: CanvasItemMaterial, radius: float) -> Line2D:
+	var ring: Line2D = Line2D.new()
+	ring.closed = true
+	ring.width = line_w
+	ring.default_color = col
+	ring.material = mat
+	ring.points = _make_circle_points(radius)
+	return ring
 
 
 func _create_trail() -> Line2D:
@@ -129,38 +154,27 @@ func _create_outer_ring(add_mat: CanvasItemMaterial) -> Node2D:
 	return ring_node
 
 
-func _create_radial_glow(size_px: int) -> GradientTexture2D:
-	var grad: Gradient = Gradient.new()
-	grad.set_color(0, Color(1.0, 1.0, 1.0, 0.9))
-	grad.add_point(0.4, Color(1.0, 1.0, 1.0, 0.25))
-	grad.set_color(grad.get_point_count() - 1, Color(1.0, 1.0, 1.0, 0.0))
-	var tex: GradientTexture2D = GradientTexture2D.new()
-	tex.width = size_px
-	tex.height = size_px
-	tex.fill = GradientTexture2D.FILL_RADIAL
-	tex.fill_from = Vector2(0.5, 0.5)
-	tex.fill_to = Vector2(0.5, 0.0)
-	tex.gradient = grad
-	return tex
-
-
 func _update_rhythm_aura(on_beat_window: bool) -> void:
 	var progress: float = AudioManager.get_beat_progress()
-	_update_aura_geometry(lerpf(50.0, 26.0, progress))
+	_rhythm_aura.points = _make_circle_points(lerpf(OUTER_AURA_RADIUS, TARGET_AURA_RADIUS, progress))
 	if on_beat_window:
-		_rhythm_aura.default_color = Color(2.0, 1.45, 0.4, 0.9)
+		_target_ring.default_color = Color(1.7, 1.5, 0.45, 0.78)
+		_target_ring.width = 2.2
+		_rhythm_aura.default_color = Color(2.1, 1.6, 0.45, 0.95)
 		_rhythm_aura.width = 2.8
 	else:
-		_rhythm_aura.default_color = Color(0.25, 1.0, 1.4, 0.32)
+		_target_ring.default_color = Color(0.25, 0.9, 1.3, 0.28)
+		_target_ring.width = 1.4
+		_rhythm_aura.default_color = Color(0.3, 1.2, 1.65, 0.48)
 		_rhythm_aura.width = 1.6
 
 
-func _update_aura_geometry(radius: float) -> void:
+func _make_circle_points(radius: float) -> PackedVector2Array:
 	var pts: PackedVector2Array = PackedVector2Array()
 	for i: int in range(AURA_SEGMENTS):
 		var a: float = (TAU * float(i)) / float(AURA_SEGMENTS)
 		pts.append(Vector2(cos(a), sin(a)) * radius)
-	_rhythm_aura.points = pts
+	return pts
 
 
 func _on_beat_hit(_beat_index: int) -> void:

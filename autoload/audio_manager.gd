@@ -7,7 +7,9 @@ const MIN_LINEAR_MAGNITUDE: float = 0.00001
 const BASS_RESPONSE_CURVE: float = 1.4
 const LOOP_WRAP_THRESHOLD: float = 0.5
 
-@export var bpm: float = 128.0
+@export var bpm: float = 175.0
+@export var beat_divisor: float = 2.0
+@export var beat_offset_sec: float = 0.0
 @export var loop_music: bool = true
 @export var bass_min_hz: float = 20.0
 @export var bass_max_hz: float = 150.0
@@ -88,9 +90,14 @@ func get_current_beat() -> int:
 	return _loop_beat_offset + _last_song_beat
 
 
-## Returns normalized progress [0.0, 1.0) within the current beat.
+## Returns normalized progress [0.0, 1.0) toward the next gameplay beat.
 func get_beat_progress() -> float:
 	return _beat_progress
+
+
+## Returns duration in seconds of one gameplay beat (accounting for beat_divisor).
+func get_gameplay_beat_duration() -> float:
+	return (60.0 / maxf(bpm, 1.0)) * maxf(beat_divisor, 0.25)
 
 
 ## Returns true if music is actively playing.
@@ -155,11 +162,12 @@ func _update_beat_tracker() -> void:
 		_player.get_playback_position()
 		+ AudioServer.get_time_since_last_mix()
 		- AudioServer.get_output_latency()
+		+ beat_offset_sec
 	)
 	if song_time < 0.0:
 		return
 
-	var seconds_per_beat: float = 60.0 / bpm
+	var seconds_per_beat: float = get_gameplay_beat_duration()
 	if song_time < _prev_song_time - LOOP_WRAP_THRESHOLD:
 		_loop_beat_offset += maxi(_last_song_beat + 1, 0)
 		_last_song_beat = -1
