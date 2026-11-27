@@ -125,8 +125,7 @@ func _is_outside_screen() -> bool:
 func _on_body_entered(body: Node2D) -> void:
 	if _has_hit:
 		return
-	if body is Enemy:
+	if body.is_in_group(&"enemies") and body.has_method("take_damage"):
 		_has_hit = true
-		var enemy: Enemy = body as Enemy
-		enemy.take_damage(damage, direction * HIT_KNOCKBACK)
+		body.call("take_damage", damage, direction * HIT_KNOCKBACK)
 		queue_free()

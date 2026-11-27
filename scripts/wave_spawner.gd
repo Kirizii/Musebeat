@@ -6,13 +6,17 @@ const SPAWN_MARGIN: float = 64.0
 const CLUSTER_SPREAD: float = 70.0
 const MAX_ACTIVE_ENEMIES: int = 75
 const ENEMY_GROUP: StringName = &"enemies"
+const BOSS_GROUP: StringName = &"bosses"
 
 @export var spawn_beat_interval: int = 4
 @export var heavy_wave_interval: int = 8
+@export var boss_spawn_interval_sec: float = 60.0
 
 var target_player: Node2D
 var _elapsed_time: float = 0.0
+var _boss_timer: float = 0.0
 var _wave_count: int = 0
+var _boss_count: int = 0
 
 
 func _ready() -> void:
@@ -21,6 +25,10 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_elapsed_time += delta
+	_boss_timer += delta
+	if _boss_timer >= boss_spawn_interval_sec:
+		_boss_timer -= boss_spawn_interval_sec
+		_spawn_mini_boss()
 
 
 func _on_beat_hit(beat_index: int) -> void:
@@ -56,9 +64,18 @@ func _spawn_wave(is_heavy: bool) -> void:
 	elif _elapsed_time >= 20.0 and randf() < 0.35:
 		tank_count = 1
 
+	var shooter_count: int = 0
+	if _elapsed_time >= 10.0:
+		shooter_count = mini(1 + int(_elapsed_time / 35.0), maxi(allowed - tank_count, 0))
+
 	for i: int in range(allowed):
 		var enemy: Enemy = Enemy.new()
-		enemy.enemy_type = Enemy.EnemyType.TANK if i < tank_count else Enemy.EnemyType.CHASER
+		if i < tank_count:
+			enemy.enemy_type = Enemy.EnemyType.TANK
+		elif i < tank_count + shooter_count:
+			enemy.enemy_type = Enemy.EnemyType.SHOOTER
+		else:
+			enemy.enemy_type = Enemy.EnemyType.CHASER
 		enemy.target = target_player
 		var jitter: Vector2 = Vector2(
 			randf_range(-CLUSTER_SPREAD, CLUSTER_SPREAD),
@@ -66,6 +83,18 @@ func _spawn_wave(is_heavy: bool) -> void:
 		)
 		enemy.global_position = anchor + jitter
 		parent_node.add_child(enemy)
+
+
+func _spawn_mini_boss() -> void:
+	var parent_node: Node = get_parent()
+	if parent_node == null or not get_tree().get_nodes_in_group(BOSS_GROUP).is_empty():
+		return
+	var boss: MiniBoss = MiniBoss.new()
+	boss.max_hp = 520.0 + float(_boss_count) * 220.0
+	boss.target = target_player
+	boss.global_position = _pick_offscreen_anchor()
+	parent_node.add_child(boss)
+	_boss_count += 1
 
 
 func _pick_offscreen_anchor() -> Vector2:

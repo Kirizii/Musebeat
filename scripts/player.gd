@@ -31,16 +31,16 @@ func _ready() -> void:
 		&"move_left": [KEY_A, KEY_LEFT], &"move_right": [KEY_D, KEY_RIGHT],
 		&"dash": [KEY_SPACE]
 	})
-	_setup_collision()
-	_setup_hitbox()
+	_add_circle_collider(self, 14.0)
+	_hitbox = Area2D.new()
+	_hitbox.name = "Hitbox"
+	_add_circle_collider(_hitbox, 16.0)
+	add_child(_hitbox)
 	_stats = PlayerStats.new()
-	_stats.name = "PlayerStats"
 	add_child(_stats)
 	_visuals = PlayerVisuals.new()
-	_visuals.name = "Visuals"
 	add_child(_visuals)
 	_weapon = WeaponSystem.new()
-	_weapon.name = "WeaponSystem"
 	add_child(_weapon)
 	EventBus.beat_hit.connect(_on_beat_hit)
 	_stats.emit_initial_state()
@@ -72,8 +72,18 @@ func _physics_process(delta: float) -> void:
 func collect_xp(amount: int) -> void:
 	_stats.add_xp(amount)
 
+func grant_instant_level_up() -> void:
+	_stats.force_level_up()
+
 func heal_percent(ratio: float) -> float:
 	return _stats.heal_percent(ratio)
+
+func take_external_damage(amount: float, knockback: Vector2 = Vector2.ZERO) -> void:
+	if _invuln_timer > 0.0 or _dash_timer > 0.0 or _stats.is_dead or amount <= 0.0:
+		return
+	_stats.take_damage(amount)
+	_invuln_timer = INVULN_DURATION
+	velocity += knockback
 
 func get_magnet_radius() -> float:
 	return _stats.magnet_radius
@@ -83,15 +93,6 @@ func apply_upgrade(upgrade_id: StringName) -> void:
 
 func get_stats() -> PlayerStats:
 	return _stats
-
-func _setup_collision() -> void:
-	_add_circle_collider(self, 14.0)
-
-func _setup_hitbox() -> void:
-	_hitbox = Area2D.new()
-	_hitbox.name = "Hitbox"
-	_add_circle_collider(_hitbox, 16.0)
-	add_child(_hitbox)
 
 func _add_circle_collider(parent_node: Node, radius: float) -> void:
 	var shape: CircleShape2D = CircleShape2D.new()
@@ -105,12 +106,13 @@ func _check_enemy_contact() -> void:
 	if _invuln_timer > 0.0 or _dash_timer > 0.0 or _stats.is_dead:
 		return
 	for body: Node2D in _hitbox.get_overlapping_bodies():
-		if body is Enemy:
-			var enemy: Enemy = body as Enemy
-			var dmg: float = 25.0 if enemy.enemy_type == Enemy.EnemyType.TANK else 15.0
+		if body.is_in_group(&"enemies") and body.has_method("get_contact_damage"):
+			var dmg: float = float(body.call("get_contact_damage"))
+			if dmg <= 0.0:
+				continue
 			_stats.take_damage(dmg)
 			_invuln_timer = INVULN_DURATION
-			var push_dir: Vector2 = (global_position - enemy.global_position).normalized()
+			var push_dir: Vector2 = (global_position - body.global_position).normalized()
 			if push_dir != Vector2.ZERO:
 				velocity += push_dir * 320.0
 			break

@@ -1,19 +1,21 @@
 class_name Enemy
 extends CharacterBody2D
-## Audio-reactive enemy supporting Chaser (triangle) and Tank (hexagon) archetypes.
+## Audio-reactive enemy supporting Chaser, Tank, and Pulse Shooter archetypes.
 
-enum EnemyType { CHASER, TANK }
+enum EnemyType { CHASER, TANK, SHOOTER }
 
-const HIT_FLASH_SHADER: Shader = preload("res://shaders/hit_flash.gdshader")
 const ENEMY_GROUP: StringName = &"enemies"
-const FLASH_DURATION: float = 0.08
 const KNOCKBACK_DECAY: float = 1100.0
 const TANK_ORB_DROP_CHANCE: float = 0.18
 const CHASER_ORB_DROP_CHANCE: float = 0.025
+const SHOOTER_MIN_DIST: float = 225.0
+const SHOOTER_MAX_DIST: float = 325.0
+const SHOOTER_SHOT_INTERVAL: int = 4
 
 var enemy_type: EnemyType = EnemyType.CHASER
 var target: Node2D
 var xp_value: int = 10
+var contact_damage: float = 15.0
 
 var _max_hp: float = 20.0
 var _hp: float = 20.0
@@ -21,46 +23,25 @@ var _move_speed: float = 215.0
 var _radius: float = 15.0
 var _is_big: bool = false
 var _accent_color: Color = Color(2.1, 0.25, 0.85, 1.0)
+var _strafe_sign: float = 1.0
 
-var _visual_root: Node2D
-var _outer_ring: Line2D
-var _flash_material: ShaderMaterial
-var _flash_timer: float = 0.0
-var _beat_scale: float = 1.0
+var _visuals: EnemyVisuals
 var _knockback: Vector2 = Vector2.ZERO
 var _is_dead: bool = false
 
 
 func _ready() -> void:
 	add_to_group(ENEMY_GROUP)
+	_strafe_sign = 1.0 if randf() < 0.5 else -1.0
 	_apply_type_config()
 	_setup_collision()
-	_build_visuals()
+	_setup_visuals()
 	EventBus.beat_hit.connect(_on_beat_hit)
-
-
-func _process(delta: float) -> void:
-	if _flash_timer > 0.0:
-		_flash_timer = maxf(_flash_timer - delta, 0.0)
-		if _flash_timer <= 0.0 and _flash_material != null:
-			_flash_material.set_shader_parameter("flash_amount", 0.0)
-
-	_beat_scale = lerpf(_beat_scale, 1.0, minf(1.0, delta * 10.0))
-	_visual_root.scale = Vector2.ONE * _beat_scale
-	if _outer_ring != null and _is_big:
-		_outer_ring.rotation += 1.1 * delta
 
 
 func _physics_process(delta: float) -> void:
 	_knockback = _knockback.move_toward(Vector2.ZERO, KNOCKBACK_DECAY * delta)
-	var move_dir: Vector2 = Vector2.ZERO
-	if target != null and is_instance_valid(target):
-		var to_target: Vector2 = target.global_position - global_position
-		if to_target.length_squared() > 1.0:
-			move_dir = to_target.normalized()
-			if not _is_big:
-				_visual_root.rotation = lerp_angle(_visual_root.rotation, move_dir.angle(), minf(1.0, delta * 12.0))
-
+	var move_dir: Vector2 = _compute_move_direction(delta)
 	velocity = move_dir * _move_speed + _knockback
 	move_and_slide()
 
@@ -69,32 +50,65 @@ func _physics_process(delta: float) -> void:
 func take_damage(amount: float, knockback_impulse: Vector2 = Vector2.ZERO) -> void:
 	if _is_dead:
 		return
-
 	_hp -= amount
 	_knockback += knockback_impulse
-	_flash_timer = FLASH_DURATION
-	if _flash_material != null:
-		_flash_material.set_shader_parameter("flash_amount", 1.0)
-
+	_visuals.trigger_hit_flash()
 	if _hp <= 0.0:
 		_die()
 
 
+func get_contact_damage() -> float:
+	return contact_damage
+
+
+func _compute_move_direction(delta: float) -> Vector2:
+	if target == null or not is_instance_valid(target):
+		return Vector2.ZERO
+	var to_target: Vector2 = target.global_position - global_position
+	var dist: float = to_target.length()
+	if dist <= 1.0:
+		return Vector2.ZERO
+	var dir: Vector2 = to_target / dist
+
+	if enemy_type == EnemyType.SHOOTER:
+		_visuals.rotation = lerp_angle(_visuals.rotation, dir.angle(), minf(1.0, delta * 10.0))
+		if dist > SHOOTER_MAX_DIST:
+			return dir
+		if dist < SHOOTER_MIN_DIST:
+			return -dir
+		return Vector2(-dir.y, dir.x) * _strafe_sign * 0.65
+
+	if enemy_type == EnemyType.CHASER:
+		_visuals.rotation = lerp_angle(_visuals.rotation, dir.angle(), minf(1.0, delta * 12.0))
+	return dir
+
+
 func _apply_type_config() -> void:
-	if enemy_type == EnemyType.TANK:
-		_max_hp = 70.0
-		_move_speed = 95.0
-		_radius = 25.0
-		xp_value = 40
-		_is_big = true
-		_accent_color = Color(2.2, 0.75, 0.2, 1.0)
-	else:
-		_max_hp = 20.0
-		_move_speed = 215.0
-		_radius = 15.0
-		xp_value = 10
-		_is_big = false
-		_accent_color = Color(2.1, 0.25, 0.85, 1.0)
+	match enemy_type:
+		EnemyType.TANK:
+			_max_hp = 70.0
+			_move_speed = 95.0
+			_radius = 25.0
+			xp_value = 40
+			contact_damage = 25.0
+			_is_big = true
+			_accent_color = Color(2.2, 0.75, 0.2, 1.0)
+		EnemyType.SHOOTER:
+			_max_hp = 30.0
+			_move_speed = 165.0
+			_radius = 16.0
+			xp_value = 20
+			contact_damage = 0.0
+			_is_big = false
+			_accent_color = Color(2.1, 0.22, 1.35, 1.0)
+		_:
+			_max_hp = 20.0
+			_move_speed = 215.0
+			_radius = 15.0
+			xp_value = 10
+			contact_damage = 15.0
+			_is_big = false
+			_accent_color = Color(2.1, 0.25, 0.85, 1.0)
 	_hp = _max_hp
 
 
@@ -106,56 +120,44 @@ func _setup_collision() -> void:
 	add_child(collider)
 
 
-func _build_visuals() -> void:
-	_visual_root = Node2D.new()
-	add_child(_visual_root)
-
-	_flash_material = ShaderMaterial.new()
-	_flash_material.shader = HIT_FLASH_SHADER
-
-	var add_mat: CanvasItemMaterial = CanvasItemMaterial.new()
-	add_mat.blend_mode = CanvasItemMaterial.BLEND_MODE_ADD
-
-	var glow: Sprite2D = Sprite2D.new()
-	glow.texture = VfxUtils.create_radial_glow(64 if _is_big else 48, 0.85)
-	glow.modulate = Color(_accent_color.r * 0.65, _accent_color.g * 0.65, _accent_color.b * 0.65, 0.5)
-	glow.material = add_mat
-	_visual_root.add_child(glow)
-
-	var outer_pts: PackedVector2Array = _make_polygon_points(6 if _is_big else 3, _radius)
-	var inner_pts: PackedVector2Array = _make_polygon_points(6 if _is_big else 3, _radius * 0.48)
-
-	_outer_ring = Line2D.new()
-	_outer_ring.closed = true
-	_outer_ring.width = 2.6 if _is_big else 2.0
-	_outer_ring.default_color = _accent_color
-	_outer_ring.points = _make_polygon_points(6 if _is_big else 3, _radius * 1.18)
-	_outer_ring.material = add_mat
-	_visual_root.add_child(_outer_ring)
-
-	var body_poly: Polygon2D = Polygon2D.new()
-	body_poly.polygon = outer_pts
-	body_poly.color = Color(_accent_color.r * 0.72, _accent_color.g * 0.72, _accent_color.b * 0.72, 1.0)
-	body_poly.material = _flash_material
-	_visual_root.add_child(body_poly)
-
-	var core_poly: Polygon2D = Polygon2D.new()
-	core_poly.polygon = inner_pts
-	core_poly.color = Color(2.3, 1.8, 1.9, 1.0)
-	core_poly.material = _flash_material
-	_visual_root.add_child(core_poly)
+func _setup_visuals() -> void:
+	_visuals = EnemyVisuals.new()
+	add_child(_visuals)
+	var shape_kind: int = 3
+	if enemy_type == EnemyType.TANK:
+		shape_kind = 6
+	elif enemy_type == EnemyType.SHOOTER:
+		shape_kind = 4
+	_visuals.setup(shape_kind, _radius, _accent_color, enemy_type != EnemyType.CHASER)
 
 
-func _make_polygon_points(sides: int, radius: float) -> PackedVector2Array:
-	var pts: PackedVector2Array = PackedVector2Array()
-	for i: int in range(sides):
-		var angle: float = (TAU * float(i)) / float(sides)
-		pts.append(Vector2(cos(angle), sin(angle)) * radius)
-	return pts
+func _on_beat_hit(beat_index: int) -> void:
+	_visuals.trigger_beat_pulse(1.22 if _is_big else 1.30)
+	if enemy_type != EnemyType.SHOOTER or beat_index <= 0:
+		return
+
+	var mod_beat: int = beat_index % SHOOTER_SHOT_INTERVAL
+	if mod_beat == SHOOTER_SHOT_INTERVAL - 1:
+		_visuals.set_telegraph(true)
+	elif mod_beat == 0:
+		_visuals.set_telegraph(false)
+		_fire_projectile()
 
 
-func _on_beat_hit(_beat_index: int) -> void:
-	_beat_scale = 1.22 if _is_big else 1.30
+func _fire_projectile() -> void:
+	if target == null or not is_instance_valid(target) or get_parent() == null:
+		return
+	var aim_dir: Vector2 = (target.global_position - global_position).normalized()
+	if aim_dir == Vector2.ZERO:
+		aim_dir = Vector2.RIGHT
+
+	var proj: EnemyProjectile = EnemyProjectile.new()
+	proj.direction = aim_dir
+	proj.speed = 265.0
+	proj.damage = 12.0
+	proj.global_position = global_position + aim_dir * (_radius + 8.0)
+	get_parent().add_child(proj)
+	_knockback -= aim_dir * 45.0
 
 
 func _die() -> void:

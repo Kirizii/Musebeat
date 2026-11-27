@@ -84,6 +84,17 @@ func add_xp(amount: int) -> void:
 		EventBus.player_xp_changed.emit(xp, xp_to_next, level)
 
 
+## Grants an immediate guaranteed level-up (e.g., Mini-Boss reward).
+func force_level_up() -> void:
+	if is_dead:
+		return
+	level += 1
+	xp_to_next = calculate_next_level_xp(level)
+	xp = mini(xp, xp_to_next - 1)
+	EventBus.player_xp_changed.emit(xp, xp_to_next, level)
+	EventBus.level_up_requested.emit(level)
+
+
 func record_dash(is_perfect: bool) -> void:
 	if is_perfect:
 		perfect_combo += 1

@@ -33,3 +33,12 @@ signal level_up_requested(new_level: int)
 
 @warning_ignore("unused_signal")
 signal player_died()
+
+@warning_ignore("unused_signal")
+signal boss_spawned(boss_name: String, max_hp: float)
+
+@warning_ignore("unused_signal")
+signal boss_hp_changed(current_hp: float, max_hp: float)
+
+@warning_ignore("unused_signal")
+signal boss_defeated()

@@ -45,26 +45,32 @@ func _build_ui() -> void:
 		root.add_theme_constant_override(side, 20)
 	add_child(root)
 
+	var main_col: VBoxContainer = VBoxContainer.new()
+	main_col.add_theme_constant_override("separation", 10)
+	main_col.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	root.add_child(main_col)
+
 	var top_bar: HBoxContainer = HBoxContainer.new()
 	top_bar.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
 	top_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	root.add_child(top_bar)
+	main_col.add_child(top_bar)
 
 	top_bar.add_child(_build_vitals_panel())
-
 	var spacer_l: Control = Control.new()
 	spacer_l.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer_l.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(spacer_l)
-
 	top_bar.add_child(_build_time_wave_panel())
-
 	var spacer_r: Control = Control.new()
 	spacer_r.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	spacer_r.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	top_bar.add_child(spacer_r)
-
 	top_bar.add_child(_build_combo_panel())
+
+	var boss_wrap: CenterContainer = CenterContainer.new()
+	boss_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	boss_wrap.add_child(BossHpBar.new())
+	main_col.add_child(boss_wrap)
 
 
 func _build_vitals_panel() -> PanelContainer:
@@ -160,22 +166,18 @@ func _connect_signals() -> void:
 	EventBus.combo_changed.connect(_on_combo_changed)
 	EventBus.wave_spawned.connect(_on_wave_spawned)
 
-
 func _on_player_healed(_amount: float) -> void:
 	_hp_bar.modulate = Color(0.5, 2.0, 1.1, 1.0)
-
 
 func _on_hp_changed(current_hp: float, max_hp: float) -> void:
 	_hp_bar.max_value = max_hp
 	_hp_bar.value = current_hp
 	_hp_label.text = "HP %d / %d" % [ceili(current_hp), ceili(max_hp)]
 
-
 func _on_xp_changed(current_xp: int, xp_to_next: int, level: int) -> void:
 	_xp_bar.max_value = float(xp_to_next)
 	_xp_bar.value = float(current_xp)
 	_lvl_label.text = "LVL %d   %d / %d XP" % [level, current_xp, xp_to_next]
-
 
 func _on_combo_changed(combo_count: int) -> void:
 	_combo_label.text = "BEAT COMBO x%d" % combo_count
@@ -184,7 +186,6 @@ func _on_combo_changed(combo_count: int) -> void:
 		_combo_panel.scale = Vector2(1.14, 1.14)
 	else:
 		_combo_label.add_theme_color_override("font_color", Color(0.65, 0.72, 0.85))
-
 
 func _on_wave_spawned(wave_number: int) -> void:
 	_wave_number = wave_number

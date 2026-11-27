@@ -1,9 +1,6 @@
 extends Node2D
 ## Root arena scene controller: HDR glow environment, trauma camera, and reactive background.
 
-const DEFAULT_TRACK_PATH: String = "res://audio/test_track.ogg"
-const FALLBACK_TRACK_PATH: String = "res://audio/int_2.ogg"
-
 const TRAUMA_DECAY: float = 2.2
 const SHAKE_FREQUENCY: float = 35.0
 const MAX_SHAKE_OFFSET: float = 24.0
@@ -13,14 +10,13 @@ const BASS_SHAKE_SCALE: float = 0.45
 const HITSTOP_DURATION: float = 0.03
 const HITSTOP_TIME_SCALE: float = 0.02
 
-const ARENA_BG_SHADER: Shader = preload("res://shaders/arena_bg.gdshader")
-
 var _camera: Camera2D
 var _player: Player
 var _wave_spawner: WaveSpawner
 var _hud: GameHud
 var _upgrade_screen: UpgradeScreen
 var _game_over_screen: GameOverScreen
+var _pause_menu: PauseMenu
 var _bg_material: ShaderMaterial
 var _noise: FastNoiseLite
 var _trauma: float = 0.0
@@ -29,13 +25,14 @@ var _hitstop_active: bool = false
 
 
 func _ready() -> void:
-	_setup_environment()
-	_setup_background()
+	ArenaBackdrop.attach_environment(self)
+	_bg_material = ArenaBackdrop.attach_background(self)
 	_setup_camera()
 	_setup_ui()
 	_spawn_player()
 	_setup_wave_spawner()
 	_game_over_screen.bind_context(_hud, _player)
+	_pause_menu.bind_screens(_upgrade_screen, _game_over_screen)
 	_connect_signals()
 	_start_music()
 
@@ -51,44 +48,6 @@ func _process(delta: float) -> void:
 ## Adds camera shake trauma in the [0.0, 1.0] range.
 func add_trauma(amount: float) -> void:
 	_trauma = clampf(_trauma + amount, 0.0, 1.0)
-
-
-func _setup_environment() -> void:
-	var env: Environment = Environment.new()
-	env.background_mode = Environment.BG_CANVAS
-	env.glow_enabled = true
-	env.glow_blend_mode = Environment.GLOW_BLEND_MODE_ADDITIVE
-	env.glow_intensity = 0.9
-	env.glow_strength = 1.05
-	env.glow_bloom = 0.15
-	env.glow_hdr_threshold = 0.85
-	env.glow_hdr_scale = 2.0
-	env.glow_hdr_luminance_cap = 12.0
-	var glow_levels: Array[float] = [0.0, 0.6, 0.8, 0.5, 0.25]
-	for i: int in range(glow_levels.size()):
-		env.set_glow_level(i, glow_levels[i])
-
-	var world_env: WorldEnvironment = WorldEnvironment.new()
-	world_env.name = "WorldEnvironment"
-	world_env.environment = env
-	add_child(world_env)
-
-
-func _setup_background() -> void:
-	var bg_layer: CanvasLayer = CanvasLayer.new()
-	bg_layer.name = "BackgroundLayer"
-	bg_layer.layer = -10
-	add_child(bg_layer)
-
-	_bg_material = ShaderMaterial.new()
-	_bg_material.shader = ARENA_BG_SHADER
-
-	var bg_rect: ColorRect = ColorRect.new()
-	bg_rect.name = "ArenaBackground"
-	bg_rect.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	bg_rect.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	bg_rect.material = _bg_material
-	bg_layer.add_child(bg_rect)
 
 
 func _setup_camera() -> void:
@@ -127,6 +86,8 @@ func _setup_ui() -> void:
 	add_child(_upgrade_screen)
 	_game_over_screen = GameOverScreen.new()
 	add_child(_game_over_screen)
+	_pause_menu = PauseMenu.new()
+	add_child(_pause_menu)
 
 
 func _spawn_player() -> void:
@@ -147,16 +108,11 @@ func _connect_signals() -> void:
 	EventBus.bass_pulse.connect(_on_bass_pulse)
 	EventBus.player_dashed.connect(_on_player_dashed)
 	EventBus.enemy_killed.connect(_on_enemy_killed)
+	EventBus.boss_defeated.connect(_on_boss_defeated)
 
 
 func _start_music() -> void:
-	if ResourceLoader.exists(DEFAULT_TRACK_PATH):
-		AudioManager.play_track(DEFAULT_TRACK_PATH)
-	elif ResourceLoader.exists(FALLBACK_TRACK_PATH):
-		print("Main: '%s' not found; playing '%s'." % [DEFAULT_TRACK_PATH, FALLBACK_TRACK_PATH])
-		AudioManager.play_track(FALLBACK_TRACK_PATH)
-	else:
-		push_warning("Main: Audio track '%s' not found." % DEFAULT_TRACK_PATH)
+	AudioManager.play_selected_track()
 
 
 func _on_bass_pulse(intensity: float) -> void:
@@ -172,17 +128,18 @@ func _on_player_dashed(_pos: Vector2, _dir: Vector2, is_on_beat: bool) -> void:
 	if is_on_beat:
 		add_trauma(0.32)
 
-
 func _on_upgrade_selected(upgrade_id: StringName) -> void:
 	if _player != null:
 		_player.apply_upgrade(upgrade_id)
-
 
 func _on_enemy_killed(_pos: Vector2, is_big_kill: bool) -> void:
 	add_trauma(0.28 if is_big_kill else 0.12)
 	if is_big_kill:
 		_trigger_hitstop(HITSTOP_DURATION)
 
+func _on_boss_defeated() -> void:
+	add_trauma(0.75)
+	_trigger_hitstop(0.05)
 
 func _trigger_hitstop(duration: float) -> void:
 	if _hitstop_active:

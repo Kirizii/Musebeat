@@ -114,11 +114,11 @@ func _set_ring_radius(new_radius: float) -> void:
 
 
 func _apply_shockwave_damage(current_radius: float) -> void:
-	if not is_inside_tree():
+	if damage <= 0.0 or not is_inside_tree():
 		return
 	for node: Node in get_tree().get_nodes_in_group(ENEMY_GROUP):
-		var enemy: Enemy = node as Enemy
-		if enemy == null or not is_instance_valid(enemy):
+		var enemy: Node2D = node as Node2D
+		if enemy == null or not is_instance_valid(enemy) or not enemy.has_method("take_damage"):
 			continue
 		var enemy_id: int = enemy.get_instance_id()
 		if _hit_enemy_ids.has(enemy_id):
@@ -127,7 +127,7 @@ func _apply_shockwave_damage(current_radius: float) -> void:
 		if to_enemy.length() <= current_radius:
 			_hit_enemy_ids[enemy_id] = true
 			var push_dir: Vector2 = to_enemy.normalized() if to_enemy.length_squared() > 0.01 else Vector2.RIGHT
-			enemy.take_damage(damage, push_dir * knockback_force)
+			enemy.call("take_damage", damage, push_dir * knockback_force)
 			if not _has_triggered_hit:
 				_has_triggered_hit = true
 				hit_triggered.emit()
