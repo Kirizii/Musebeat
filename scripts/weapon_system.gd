@@ -102,6 +102,7 @@ func _fire() -> void:
 		world_root.add_child(projectile)
 
 	_trigger_muzzle_flash(aim_dir)
+	AudioManager.play_sfx(&"shoot")
 
 
 func _trigger_muzzle_flash(aim_dir: Vector2) -> void:

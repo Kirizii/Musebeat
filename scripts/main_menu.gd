@@ -6,6 +6,7 @@ const ARENA_SCENE_PATH: String = "res://scenes/main.tscn"
 var _bg_material: ShaderMaterial
 var _track_title_label: Label
 var _track_meta_label: Label
+var _track_record_label: Label
 var _play_btn: Button
 
 
@@ -14,18 +15,13 @@ func _ready() -> void:
 	Engine.time_scale = 1.0
 	ArenaBackdrop.attach_environment(self)
 	_bg_material = ArenaBackdrop.attach_background(self)
-	_setup_camera()
+	var cam: Camera2D = Camera2D.new()
+	cam.enabled = true
+	add_child(cam)
 	_build_ui()
 	EventBus.bass_pulse.connect(_on_bass_pulse)
 	_refresh_track_display()
 	AudioManager.play_selected_track()
-
-
-func _setup_camera() -> void:
-	var cam: Camera2D = Camera2D.new()
-	cam.position = Vector2.ZERO
-	cam.enabled = true
-	add_child(cam)
 
 
 func _build_ui() -> void:
@@ -97,6 +93,10 @@ func _build_track_selector() -> PanelContainer:
 	_track_meta_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	info_col.add_child(_track_meta_label)
 
+	_track_record_label = _make_label("NO RECORD YET", 11, Color(1.0, 0.85, 0.4))
+	_track_record_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	info_col.add_child(_track_record_label)
+
 	var next_btn: Button = _make_button(">", Color(0.85, 0.35, 1.0), 36.0)
 	next_btn.custom_minimum_size = Vector2(40.0, 36.0)
 	next_btn.pressed.connect(_on_change_track.bind(1))
@@ -164,6 +164,17 @@ func _refresh_track_display() -> void:
 	var idx_num: int = AudioManager.selected_track_index + 1
 	_track_title_label.text = String(track.get("title", "Unknown"))
 	_track_meta_label.text = "%.0f BPM  •  TRACK %d / %d" % [bpm_val, idx_num, tracks.size()]
+
+	var rec: Dictionary = SaveManager.get_track_record(AudioManager.get_selected_track_id())
+	var best_t: float = float(rec["best_time"])
+	var best_k: int = int(rec["best_kills"])
+	var best_c: int = int(rec["best_combo"])
+	if best_t <= 0.0 and best_k == 0 and best_c == 0:
+		_track_record_label.text = "NO RECORD YET"
+	else:
+		_track_record_label.text = "BEST: %s  •  %d KILLS  •  x%d COMBO" % [
+			SaveManager.format_time(best_t), best_k, best_c
+		]
 
 
 func _on_change_track(delta_idx: int) -> void:

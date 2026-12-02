@@ -54,6 +54,7 @@ func take_damage(amount: float, knockback_impulse: Vector2 = Vector2.ZERO) -> vo
 	_hp = maxf(_hp - amount, 0.0)
 	_knockback += knockback_impulse * 0.22
 	_visuals.trigger_hit_flash()
+	AudioManager.play_sfx(&"hit")
 	EventBus.boss_hp_changed.emit(_hp, max_hp)
 	if _hp <= 0.0:
 		_die()

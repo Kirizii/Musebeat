@@ -1,5 +1,5 @@
 extends Node
-## Manages track configuration, music playback, bass spectrum analysis, and BPM beat tracking.
+## Manages tracks, music playback, spectrum analysis, BPM beats, and SFX dispatch.
 
 const LOOP_WRAP_THRESHOLD: float = 0.5
 const MIN_LINEAR_MAGNITUDE: float = 0.00001
@@ -20,21 +20,8 @@ const TRACKS: Array[Dictionary] = [
 		"beat_divisor": 2.0,
 		"beat_offset_sec": 0.0
 	},
-	# Example: add 2nd and 3rd tracks here:
-	# {
-	# 	"title": "Neon Overdrive",
-	# 	"path": "res://audio/track_2.ogg",
-	# 	"bpm": 140.0,
-	# 	"beat_divisor": 1.0,
-	# 	"beat_offset_sec": 0.02
-	# },
-	# {
-	# 	"title": "Liquid Velocity",
-	# 	"path": "res://audio/track_3.ogg",
-	# 	"bpm": 172.0,
-	# 	"beat_divisor": 2.0,
-	# 	"beat_offset_sec": -0.01
-	# }
+	# Example: add 3rd+ tracks here:
+	# { "title": "Neon Overdrive", "path": "res://audio/track_3.ogg", "bpm": 140.0, "beat_divisor": 1.0, "beat_offset_sec": 0.0 }
 ]
 
 @export var bpm: float = 175.0
@@ -48,9 +35,9 @@ const TRACKS: Array[Dictionary] = [
 @export var release_speed: float = 8.0
 
 var selected_track_index: int = 0
-
 var _player: AudioStreamPlayer
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
+var _sfx_pool: SfxPool
 var _bass_level: float = 0.0
 var _last_song_beat: int = -1
 var _loop_beat_offset: int = 0
@@ -62,6 +49,12 @@ func _ready() -> void:
 	AudioConfig.ensure_audio_buses()
 	_spectrum = AudioConfig.setup_spectrum_analyzer(AudioConfig.MUSIC_BUS)
 	_setup_player()
+	_sfx_pool = SfxPool.new()
+	_sfx_pool.name = "SfxPool"
+	add_child(_sfx_pool)
+	EventBus.player_dashed.connect(func(_p: Vector2, _d: Vector2, on_beat: bool) -> void:
+		play_sfx(&"perfect_dash" if on_beat else &"dash"))
+	EventBus.level_up_requested.connect(func(_lvl: int) -> void: play_sfx(&"level_up"))
 
 
 func _exit_tree() -> void:
@@ -80,17 +73,16 @@ func _process(delta: float) -> void:
 func get_tracks() -> Array[Dictionary]:
 	return TRACKS
 
-
 func get_selected_track() -> Dictionary:
-	if TRACKS.is_empty():
-		return {}
-	return TRACKS[clampi(selected_track_index, 0, TRACKS.size() - 1)]
+	return {} if TRACKS.is_empty() else TRACKS[clampi(selected_track_index, 0, TRACKS.size() - 1)]
 
+func get_selected_track_id() -> String:
+	var track: Dictionary = get_selected_track()
+	return String(track.get("path", track.get("title", "default")))
 
 func select_track(index: int) -> void:
-	if TRACKS.is_empty():
-		return
-	selected_track_index = posmod(index, TRACKS.size())
+	if not TRACKS.is_empty():
+		selected_track_index = posmod(index, TRACKS.size())
 
 
 func play_selected_track() -> void:
@@ -107,10 +99,8 @@ func play_track(track_path: String, track_bpm: float = -1.0) -> void:
 		push_warning("AudioManager: Track not found at '%s'." % track_path)
 		return
 	var stream: AudioStream = load(track_path) as AudioStream
-	if stream == null:
-		push_warning("AudioManager: Failed to load AudioStream from '%s'." % track_path)
-		return
-	play_stream(stream, track_bpm)
+	if stream != null:
+		play_stream(stream, track_bpm)
 
 
 func play_stream(stream: AudioStream, track_bpm: float = -1.0) -> void:
@@ -129,21 +119,22 @@ func stop_music() -> void:
 	_reset_beat_state()
 
 
+func play_sfx(sfx_id: StringName) -> void:
+	if _sfx_pool != null:
+		_sfx_pool.play(sfx_id)
+
+
 func get_bass_level() -> float:
 	return _bass_level
-
 
 func get_current_beat() -> int:
 	return -1 if _last_song_beat < 0 else _loop_beat_offset + _last_song_beat
 
-
 func get_beat_progress() -> float:
 	return _beat_progress
 
-
 func get_gameplay_beat_duration() -> float:
 	return (60.0 / maxf(bpm, 1.0)) * maxf(beat_divisor, 0.25)
-
 
 func is_playing() -> bool:
 	return _player != null and _player.playing and not _player.stream_paused
@@ -162,9 +153,8 @@ func _update_bass_level(delta: float) -> void:
 		var mag_vec: Vector2 = _spectrum.get_magnitude_for_frequency_range(
 			bass_min_hz, bass_max_hz, AudioEffectSpectrumAnalyzerInstance.MAGNITUDE_MAX
 		)
-		var magnitude: float = maxf((mag_vec.x + mag_vec.y) * 0.5, MIN_LINEAR_MAGNITUDE)
-		var linear_energy: float = clampf((min_db + linear_to_db(magnitude)) / min_db, 0.0, 1.0)
-		target_bass = pow(linear_energy, BASS_RESPONSE_CURVE)
+		var mag: float = maxf((mag_vec.x + mag_vec.y) * 0.5, MIN_LINEAR_MAGNITUDE)
+		target_bass = pow(clampf((min_db + linear_to_db(mag)) / min_db, 0.0, 1.0), BASS_RESPONSE_CURVE)
 	var speed: float = attack_speed if target_bass > _bass_level else release_speed
 	_bass_level = clampf(lerpf(_bass_level, target_bass, minf(1.0, delta * speed)), 0.0, 1.0)
 
@@ -172,20 +162,15 @@ func _update_bass_level(delta: float) -> void:
 func _update_beat_tracker() -> void:
 	if not is_playing() or bpm <= 0.0:
 		return
-	var song_time: float = (
-		_player.get_playback_position()
-		+ AudioServer.get_time_since_last_mix()
-		- AudioServer.get_output_latency()
-		+ beat_offset_sec
-	)
+	var song_time: float = _player.get_playback_position() + AudioServer.get_time_since_last_mix() - AudioServer.get_output_latency() + beat_offset_sec
 	if song_time < 0.0:
 		return
-	var seconds_per_beat: float = get_gameplay_beat_duration()
+	var spb: float = get_gameplay_beat_duration()
 	if song_time < _prev_song_time - LOOP_WRAP_THRESHOLD:
 		_loop_beat_offset += maxi(_last_song_beat + 1, 0)
 		_last_song_beat = -1
 	_prev_song_time = song_time
-	var beat_float: float = song_time / seconds_per_beat
+	var beat_float: float = song_time / spb
 	_beat_progress = fposmod(beat_float, 1.0)
 	var song_beat: int = int(floor(beat_float))
 	if song_beat > _last_song_beat:

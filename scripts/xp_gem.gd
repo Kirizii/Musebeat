@@ -41,6 +41,7 @@ func _process(delta: float) -> void:
 
 	if dist <= PICKUP_RADIUS:
 		target_player.collect_xp(xp_value)
+		AudioManager.play_sfx(&"xp_pickup")
 		queue_free()
 		return
 

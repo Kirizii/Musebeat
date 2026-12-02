@@ -24,11 +24,17 @@ var shockwave_radius: float = BASE_SHOCKWAVE_RADIUS
 var rhythm_siphon_heal: float = 0.0
 var perfect_combo: int = 0
 var best_combo: int = 0
+var kills: int = 0
 var is_dead: bool = false
 
 
 func _ready() -> void:
 	xp_to_next = calculate_next_level_xp(level)
+	EventBus.enemy_killed.connect(_on_enemy_killed)
+
+
+func _on_enemy_killed(_pos: Vector2, _is_big: bool) -> void:
+	kills += 1
 
 
 func emit_initial_state() -> void:
@@ -46,6 +52,7 @@ func take_damage(amount: float) -> void:
 	if is_dead or amount <= 0.0:
 		return
 	hp = maxf(hp - amount, 0.0)
+	AudioManager.play_sfx(&"player_hurt")
 	EventBus.player_hp_changed.emit(hp, max_hp)
 	if hp <= 0.0:
 		is_dead = true
