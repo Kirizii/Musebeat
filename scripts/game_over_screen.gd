@@ -121,12 +121,14 @@ func _on_player_died() -> void:
 	]
 	visible = true
 	get_tree().paused = true
+	AudioManager.duck_music(-18.0, 0.35)
 	_restart_btn.grab_focus()
 
 
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	AudioManager.restore_music(0.05)
 	get_tree().reload_current_scene()
 
 

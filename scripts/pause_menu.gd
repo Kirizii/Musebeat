@@ -42,6 +42,7 @@ func _is_blocked_by_other_modal() -> bool:
 func _set_paused(paused: bool) -> void:
 	visible = paused
 	get_tree().paused = paused
+	AudioManager.set_music_paused(paused)
 	if paused:
 		_sliders.refresh_values()
 		_resume_btn.grab_focus()
@@ -117,11 +118,14 @@ func _on_resume_pressed() -> void:
 func _on_restart_pressed() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	AudioManager.set_music_paused(false)
+	AudioManager.restore_music(0.05)
 	get_tree().reload_current_scene()
 
 
 func _on_main_menu_pressed() -> void:
 	get_tree().paused = false
 	Engine.time_scale = 1.0
+	AudioManager.set_music_paused(false)
 	AudioManager.stop_music()
 	get_tree().change_scene_to_file(MAIN_MENU_PATH)

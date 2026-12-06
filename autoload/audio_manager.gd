@@ -6,22 +6,11 @@ const MIN_LINEAR_MAGNITUDE: float = 0.00001
 const BASS_RESPONSE_CURVE: float = 1.4
 
 const TRACKS: Array[Dictionary] = [
-	{
-		"title": "Cyber Pulse (Foreign)",
-		"path": "res://audio/Foreign.ogg",
-		"bpm": 175.0,
-		"beat_divisor": 2.0,
-		"beat_offset_sec": 0.0
-	},
-	{
-		"title": "Weirun",
-		"path": "res://audio/Weirun.ogg",
-		"bpm": 180.0,
-		"beat_divisor": 2.0,
-		"beat_offset_sec": 0.0
-	},
-	# Example: add 3rd+ tracks here:
-	# { "title": "Neon Overdrive", "path": "res://audio/track_3.ogg", "bpm": 140.0, "beat_divisor": 1.0, "beat_offset_sec": 0.0 }
+	{ "title": "Cyber Pulse (Foreign)", "path": "res://audio/Foreign.ogg", "bpm": 175.0, "beat_divisor": 2.0, "beat_offset_sec": 0.0 },
+	{ "title": "Weirun", "path": "res://audio/Weirun.ogg", "bpm": 180.0, "beat_divisor": 2.0, "beat_offset_sec": 0.0 },
+	{ "title": "DigitalForest", "path": "res://audio/DigitalForest.ogg", "bpm": 180.0, "beat_divisor": 2.0, "beat_offset_sec": 0.0 },
+	{ "title": "Choneo", "path": "res://audio/Choneo.ogg", "bpm": 140.0, "beat_divisor": 2.0, "beat_offset_sec": 0.0 },
+	{ "title": "Aha", "path": "res://audio/Aha.ogg", "bpm": 180.0, "beat_divisor": 2.0, "beat_offset_sec": 0.0 }
 ]
 
 @export var bpm: float = 175.0
@@ -38,6 +27,7 @@ var selected_track_index: int = 0
 var _player: AudioStreamPlayer
 var _spectrum: AudioEffectSpectrumAnalyzerInstance
 var _sfx_pool: SfxPool
+var _duck_tween: Tween
 var _bass_level: float = 0.0
 var _last_song_beat: int = -1
 var _loop_beat_offset: int = 0
@@ -109,14 +99,41 @@ func play_stream(stream: AudioStream, track_bpm: float = -1.0) -> void:
 	if stream is AudioStreamOggVorbis:
 		(stream as AudioStreamOggVorbis).loop = loop_music
 	_reset_beat_state()
+	_kill_duck_tween()
+	_player.volume_db = 0.0
+	_player.stream_paused = false
 	_player.stream = stream
 	_player.play()
 
-
 func stop_music() -> void:
+	_kill_duck_tween()
 	if _player != null:
 		_player.stop()
+		_player.stream_paused = false
+		_player.volume_db = 0.0
 	_reset_beat_state()
+
+func set_music_paused(paused: bool) -> void:
+	if _player != null:
+		_player.stream_paused = paused
+
+func duck_music(target_db: float = -12.0, duration: float = 0.25) -> void:
+	_tween_music_volume(target_db, duration, Tween.EASE_OUT)
+
+func restore_music(duration: float = 0.25) -> void:
+	_tween_music_volume(0.0, duration, Tween.EASE_IN_OUT)
+
+func _tween_music_volume(target_db: float, duration: float, ease_type: Tween.EaseType) -> void:
+	if _player == null:
+		return
+	_kill_duck_tween()
+	_duck_tween = _player.create_tween()
+	_duck_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
+	_duck_tween.tween_property(_player, "volume_db", target_db, duration).set_trans(Tween.TRANS_QUAD).set_ease(ease_type)
+
+func _kill_duck_tween() -> void:
+	if _duck_tween != null and _duck_tween.is_valid():
+		_duck_tween.kill()
 
 
 func play_sfx(sfx_id: StringName) -> void:
@@ -144,8 +161,8 @@ func _setup_player() -> void:
 	_player = AudioStreamPlayer.new()
 	_player.name = "MusicPlayer"
 	_player.bus = AudioConfig.MUSIC_BUS
+	_player.process_mode = Node.PROCESS_MODE_ALWAYS
 	add_child(_player)
-
 
 func _update_bass_level(delta: float) -> void:
 	var target_bass: float = 0.0
@@ -157,7 +174,6 @@ func _update_bass_level(delta: float) -> void:
 		target_bass = pow(clampf((min_db + linear_to_db(mag)) / min_db, 0.0, 1.0), BASS_RESPONSE_CURVE)
 	var speed: float = attack_speed if target_bass > _bass_level else release_speed
 	_bass_level = clampf(lerpf(_bass_level, target_bass, minf(1.0, delta * speed)), 0.0, 1.0)
-
 
 func _update_beat_tracker() -> void:
 	if not is_playing() or bpm <= 0.0:

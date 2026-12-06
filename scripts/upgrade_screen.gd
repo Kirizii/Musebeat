@@ -9,6 +9,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"speed",
 		"title": "Velocity Overdrive",
 		"desc": "+18% Move Speed for sharper dodging.",
+		"icon": "res://assets/icons/speed.png",
 		"color": Color(0.25, 0.9, 1.0),
 		"glow_modulate": Color(0.35, 1.65, 2.0, 1.0)
 	},
@@ -16,6 +17,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"damage",
 		"title": "Overcharged Core",
 		"desc": "+35% Weapon & Beat-Dash Shockwave Damage.",
+		"icon": "res://assets/icons/damage.png",
 		"color": Color(1.0, 0.65, 0.2),
 		"glow_modulate": Color(1.9, 1.25, 0.3, 1.0)
 	},
@@ -23,6 +25,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"double_shot",
 		"title": "Twin Pulse",
 		"desc": "+1 Projectile per beat volley.",
+		"icon": "res://assets/icons/double_shot.png",
 		"color": Color(0.45, 0.85, 1.0),
 		"glow_modulate": Color(0.4, 1.55, 2.0, 1.0)
 	},
@@ -30,6 +33,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"dash_radius",
 		"title": "Resonant Shockwave",
 		"desc": "+35% Perfect Beat-Dash Shockwave Radius.",
+		"icon": "res://assets/icons/dash_radius.png",
 		"color": Color(0.3, 0.95, 1.0),
 		"glow_modulate": Color(0.35, 1.7, 2.0, 1.0)
 	},
@@ -37,6 +41,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"xp_magnet",
 		"title": "Gravity Well",
 		"desc": "+45% XP Crystal Magnet Range.",
+		"icon": "res://assets/icons/Gravity Well.png",
 		"color": Color(0.25, 0.95, 0.72),
 		"glow_modulate": Color(0.35, 1.85, 1.25, 1.0)
 	},
@@ -44,6 +49,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"overclocked_core",
 		"title": "Overclocked Core",
 		"desc": "+25 Max HP and immediately heal 25 HP.",
+		"icon": "res://assets/icons/overclocked_core.png",
 		"color": Color(0.35, 1.0, 0.6),
 		"glow_modulate": Color(0.4, 1.9, 0.9, 1.0)
 	},
@@ -51,6 +57,7 @@ const UPGRADE_POOL: Array[Dictionary] = [
 		"id": &"rhythm_siphon",
 		"title": "Rhythm Siphon",
 		"desc": "Perfect Beat-Dash hits restore +5 HP (+3 HP per stack).",
+		"icon": "res://assets/icons/rhythm_siphon.png",
 		"color": Color(0.35, 0.95, 0.85),
 		"glow_modulate": Color(0.35, 1.75, 1.55, 1.0)
 	}
@@ -107,6 +114,7 @@ func _on_level_up_requested(new_level: int) -> void:
 	_populate_cards()
 	visible = true
 	get_tree().paused = true
+	AudioManager.duck_music()
 
 
 func _populate_cards() -> void:
@@ -147,7 +155,7 @@ func _create_card(data: Dictionary) -> Button:
 	icon_wrap.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var icon_view: UpgradeIconView = UpgradeIconView.new()
 	var glow_mod: Color = data.get("glow_modulate", Color(1.4, 1.4, 1.4, 1.0)) as Color
-	icon_view.setup(upgrade_id, col, String(data["title"]), glow_mod)
+	icon_view.setup(String(data["icon"]), col, glow_mod)
 	icon_wrap.add_child(icon_view)
 	vbox.add_child(icon_wrap)
 
@@ -180,4 +188,5 @@ func _card_style(bg: Color, border: Color, border_w: int) -> StyleBoxFlat:
 func _on_card_pressed(upgrade_id: StringName) -> void:
 	visible = false
 	get_tree().paused = false
+	AudioManager.restore_music()
 	upgrade_selected.emit(upgrade_id)
