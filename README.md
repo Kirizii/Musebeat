@@ -43,7 +43,7 @@
 ## Running Locally
 1. Clone the repository:
 ```bash
-git clone [https://github.com/Kirizii/Musebeat.git](https://github.com/Kirizii/Musebeat.git)
+git clone https://github.com/Kirizii/Musebeat.git
 ```
 2. Open Godot Engine 4.7.2 (Standard build).
 3. Click Import, navigate to the cloned folder, and select project.godot.
