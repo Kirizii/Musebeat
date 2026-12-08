@@ -24,6 +24,11 @@ func _ready() -> void:
 	EventBus.beat_hit.connect(_on_beat_hit)
 
 
+func _exit_tree() -> void:
+	if EventBus.beat_hit.is_connected(_on_beat_hit):
+		EventBus.beat_hit.disconnect(_on_beat_hit)
+
+
 func _process(delta: float) -> void:
 	if Input.is_action_just_pressed(&"toggle_auto_aim"):
 		auto_target_nearest_enemy = not auto_target_nearest_enemy
@@ -43,6 +48,9 @@ func get_target_aim_angle() -> float:
 
 
 func _get_aim_direction() -> Vector2:
+	if not is_inside_tree() or get_tree() == null:
+		return Vector2.RIGHT
+
 	if auto_target_nearest_enemy:
 		var nearest: Node2D = _find_nearest_enemy()
 		if nearest != null:
@@ -75,6 +83,8 @@ func _find_nearest_enemy() -> Node2D:
 
 
 func _on_beat_hit(beat_index: int) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
 	if not enabled:
 		return
 	var interval: int = maxi(fire_every_n_beats, 1)

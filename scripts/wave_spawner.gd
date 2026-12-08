@@ -23,6 +23,11 @@ func _ready() -> void:
 	EventBus.beat_hit.connect(_on_beat_hit)
 
 
+func _exit_tree() -> void:
+	if EventBus.beat_hit.is_connected(_on_beat_hit):
+		EventBus.beat_hit.disconnect(_on_beat_hit)
+
+
 func _process(delta: float) -> void:
 	_elapsed_time += delta
 	_boss_timer += delta
@@ -32,6 +37,8 @@ func _process(delta: float) -> void:
 
 
 func _on_beat_hit(beat_index: int) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
 	if beat_index <= 0:
 		return
 	var interval: int = maxi(spawn_beat_interval, 1)
@@ -42,6 +49,8 @@ func _on_beat_hit(beat_index: int) -> void:
 
 
 func _spawn_wave(is_heavy: bool) -> void:
+	if not is_inside_tree() or get_tree() == null:
+		return
 	var parent_node: Node = get_parent()
 	if parent_node == null:
 		return
